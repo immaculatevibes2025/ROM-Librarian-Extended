@@ -5,6 +5,20 @@ All notable changes to ROM Librarian will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-03-28
+
+### Added
+- **CLI mode** for headless/NAS systems - run all core operations without a display or desktop environment
+  - `rename` - regex-based batch renaming with collision handling
+  - `compress` - ZIP or 7z compression by file extension
+  - `extract` - extract ZIP/7z archives
+  - `dat-rename` - hash-match and rename using No-Intro/MAME DAT files
+  - `--yes` flag for non-interactive/scripted use
+  - Invoke via `./ROM-Librarian --cli <command>` or `python cli.py <command>` directly
+
+### Fixed
+- **False update notification** - app no longer prompts for an update immediately after installation (version string now matches release tag)
+
 ## [1.2.1] - 2026-02-21
 
 ### Added
@@ -90,6 +104,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Compare Collections Tab
 - Auto-updater functionality
 
+[1.3.0]: https://github.com/Roboall93/ROM-Librarian/releases/tag/v1.3.0
 [1.2.1]: https://github.com/Roboall93/ROM-Librarian/releases/tag/v1.2.1
 [1.2.0]: https://github.com/Roboall93/ROM-Librarian/releases/tag/v1.2.0
 [1.1.3]: https://github.com/Roboall93/ROM-Librarian/releases/tag/v1.1.3

@@ -85,6 +85,14 @@ A cross-platform desktop application for managing, organizing, and maintaining r
 - **Manual update check** - "Check for Updates" option
 - **Release notes preview** - See what's new before updating
 
+### CLI Mode (Linux / Headless)
+- **No display required** - runs on NAS devices, servers, and systems without a desktop environment
+- **rename** - regex-based batch renaming with collision handling
+- **compress** - ZIP or 7z compression by file extension
+- **extract** - extract ZIP/7z archives
+- **dat-rename** - hash-match and rename using No-Intro/MAME DAT files
+- **Scriptable** - `--yes` flag skips all confirmation prompts for use in scripts
+
 ## Installation
 
 ### Windows
@@ -116,6 +124,16 @@ No Python installation required! The application is fully portable.
    ```
 
 **Note:** The Linux version runs without themes for maximum compatibility across distributions.
+
+#### Headless / NAS Usage (No Desktop Environment)
+
+If your system has no display (NAS, server, headless Linux), use CLI mode:
+
+```bash
+./ROM-Librarian --cli --help
+```
+
+See the [CLI Mode](#cli-mode) section below for full documentation.
 
 ### For Developers
 
@@ -166,6 +184,136 @@ pyinstaller rom_manager.py --onefile --noconsole --name "ROM-Librarian" \
 3. **Preview changes** before applying (rename operations show previews)
 4. **Use tooltips** - Hover over buttons for 1-2 seconds to see descriptions
 
+## CLI Mode
+
+ROM Librarian includes a headless CLI for systems without a desktop environment — NAS devices, servers, or any Linux box without a display.
+
+### Invoking CLI mode
+
+**Using the compiled binary:**
+```bash
+./ROM-Librarian --cli <command> [options]
+```
+
+**Running from source:**
+```bash
+python cli.py <command> [options]
+# or
+python rom_manager.py --cli <command> [options]
+```
+
+### Commands
+
+#### `rename` — Regex-based batch rename
+
+```bash
+./ROM-Librarian --cli rename <folder> --pattern <regex> --replace <str> [options]
+```
+
+| Option | Description |
+|---|---|
+| `--pattern`, `-p` | Regex pattern to match (required) |
+| `--replace`, `-r` | Replacement string, use `""` to delete matches (required) |
+| `--collision` | How to handle name collisions: `skip` (default), `suffix`, `keep_first` |
+| `--yes`, `-y` | Skip confirmation prompt (for scripts) |
+
+**Examples:**
+```bash
+# Remove region tags like (USA), (Europe), (Japan)
+./ROM-Librarian --cli rename /mnt/roms/gba --pattern " \((?!Disc [0-9])[^)]*\)" --replace ""
+
+# Remove all parentheses content
+./ROM-Librarian --cli rename /mnt/roms/nes --pattern " \([^)]*\)" --replace ""
+
+# Replace underscores with spaces
+./ROM-Librarian --cli rename /mnt/roms/snes --pattern "_" --replace " "
+
+# Non-interactive (for use in scripts)
+./ROM-Librarian --cli rename /mnt/roms/gba --pattern " \(USA\)" --replace "" --yes
+```
+
+---
+
+#### `compress` — Compress ROMs to ZIP or 7z
+
+```bash
+./ROM-Librarian --cli compress <folder> --ext <ext> [options]
+```
+
+| Option | Description |
+|---|---|
+| `--ext` | File extension to compress, e.g. `.gba` or `*.smc` (required) |
+| `--format` | Archive format: `zip` (default) or `7z` |
+| `--delete-originals` | Delete original files after successful compression |
+| `--yes`, `-y` | Skip confirmation prompt |
+
+**Examples:**
+```bash
+# Compress all GBA ROMs to ZIP
+./ROM-Librarian --cli compress /mnt/roms/gba --ext .gba
+
+# Compress to 7z and delete originals
+./ROM-Librarian --cli compress /mnt/roms/snes --ext .smc --format 7z --delete-originals --yes
+```
+
+---
+
+#### `extract` — Extract ZIP/7z archives
+
+```bash
+./ROM-Librarian --cli extract <folder> [options]
+```
+
+| Option | Description |
+|---|---|
+| `--delete-archives` | Delete archives after successful extraction |
+| `--yes`, `-y` | Skip confirmation prompt |
+
+**Examples:**
+```bash
+# Extract all archives in folder
+./ROM-Librarian --cli extract /mnt/roms/gba
+
+# Extract and remove archives
+./ROM-Librarian --cli extract /mnt/roms/gba --delete-archives --yes
+```
+
+---
+
+#### `dat-rename` — Rename using a No-Intro/MAME DAT file
+
+Hashes each ROM (CRC32/MD5/SHA1) and renames it to the canonical name from the DAT.
+
+```bash
+./ROM-Librarian --cli dat-rename <folder> --dat <dat_file> [options]
+```
+
+| Option | Description |
+|---|---|
+| `--dat` | Path to the DAT file (required) |
+| `--yes`, `-y` | Skip confirmation prompt |
+
+**Examples:**
+```bash
+# Match and rename GBA ROMs using a No-Intro DAT
+./ROM-Librarian --cli dat-rename /mnt/roms/gba --dat "No-Intro - GBA.dat"
+
+# Non-interactive
+./ROM-Librarian --cli dat-rename /mnt/roms/gba --dat /dats/gba.dat --yes
+```
+
+---
+
+### Common options
+
+All commands support `--yes` / `-y` to skip confirmation prompts, which is useful when calling from shell scripts or cron jobs.
+
+```bash
+# Example: nightly script to compress new ROMs
+#!/bin/bash
+/opt/rom-librarian/ROM-Librarian --cli compress /mnt/roms/gba --ext .gba --delete-originals --yes
+```
+
 ## Supported ROM Formats
 
 ### Cartridge-based Systems
@@ -192,6 +340,7 @@ pyinstaller rom_manager.py --onefile --noconsole --name "ROM-Librarian" \
 - No theme support (plain Tk interface)
 - Some features may have limited functionality on certain distributions
 - Tested on Ubuntu, Arch Linux, and SteamOS
+- **Headless / NAS support** via CLI mode — no display or desktop environment required (see [CLI Mode](#cli-mode))
 
 ## Credits
 

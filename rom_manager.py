@@ -6,18 +6,26 @@ A tool for managing, renaming, and organizing ROM files
 
 import os
 import re
+import sys
 import time
 import gc
 import shutil
 import threading
 import glob as glob_module
-import ctypes
-import tkinter as tk
-from tkinter import ttk, filedialog
 from pathlib import Path
 from typing import List, Tuple, Dict
 from datetime import datetime
 import xml.etree.ElementTree as ET
+
+# CLI mode: skip all GUI imports and run headless (for NAS / no-display systems)
+if '--cli' in sys.argv:
+    from cli import run_cli
+    run_cli()
+    sys.exit(0)
+
+import ctypes
+import tkinter as tk
+from tkinter import ttk, filedialog
 import queue
 
 # Import modular components
