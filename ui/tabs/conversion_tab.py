@@ -270,19 +270,24 @@ class ConversionTab(BaseTab):
         # Determine correct binary name per platform
         chdman_name = "chdman.exe" if sys.platform == "win32" else "chdman"
 
-        # Check same folder as executable / script first
         if getattr(sys, 'frozen', False):
-            # Running as PyInstaller bundle — check alongside the exe
-            root_dir = os.path.dirname(sys.executable)
+            # PyInstaller bundle — check _internal/ folder first (PyInstaller 6.x),
+            # then alongside the exe (older PyInstaller one-dir layout)
+            search_dirs = [
+                getattr(sys, '_MEIPASS', None),  # _internal/ in PyInstaller 6.x
+                os.path.dirname(sys.executable),  # same folder as the exe
+            ]
         else:
             script_dir = os.path.dirname(os.path.abspath(__file__))
-            root_dir = os.path.dirname(os.path.dirname(script_dir))
+            search_dirs = [os.path.dirname(os.path.dirname(script_dir))]
 
-        local_chdman = os.path.join(root_dir, chdman_name)
-        if os.path.exists(local_chdman):
-            return local_chdman
+        for d in search_dirs:
+            if d:
+                candidate = os.path.join(d, chdman_name)
+                if os.path.exists(candidate):
+                    return candidate
 
-        # Check in PATH
+        # Fall back to PATH
         chdman_in_path = shutil.which(chdman_name)
         if chdman_in_path:
             return chdman_in_path
