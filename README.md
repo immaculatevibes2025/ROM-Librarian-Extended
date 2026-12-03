@@ -13,7 +13,7 @@ A cross-platform desktop application for managing, organizing, and maintaining r
 - **Per-tab ROM folders** - the shared folder row at the top is gone. Rename, DAT Rename, Compression, M3U Creation, Duplicates and every Conversion sub-tab have their own folder row and saved-folder list
 - **Multi-folder Browse** - pick several folders at once with Ctrl/Shift+click; every picked folder is saved automatically (no more Save Folder button)
 - **Scan all saved folders** - any of those tabs can work across all of its saved folders in one run
-- **Compression system tick boxes** - replace the extension box: GBA, GBC, GB, GG, NES, SNES, Genesis/MD, N64, NDS and Atari, all on by default (.vb is always listed)
+- **Compression system tick boxes** - replace the extension box: GBA, GBC, GB, GG, NES, SNES, Genesis/MD, N64, NDS and Atari, all on by default. 
 - **Conversion sub-tabs** - CHD, Xbox, Xbox 360, GameCube/Wii, PSP, PSX>PSP, 3DS, Switch and PS3/PS4, each with its own conversion modes
 - **CHD deconversion** - CHD → CUE/BIN, CHD → ISO and CHD → GDI, plus CDI/GDI → CHD for Dreamcast
 - **Convert straight from .zip / .7z** - archives containing a convertible file are listed and converted directly
@@ -54,7 +54,7 @@ A cross-platform desktop application for managing, organizing, and maintaining r
 - **ZIP and 7z compression** - choose your archive format via radio buttons
 - **Batch compress** ROMs to ZIP or 7z format (no external tools required)
 - **Batch extract** ZIP and 7z archives
-- **System tick boxes (fork)** - GBA, GBC, GB, GG, NES, SNES (.smc/.sfc), Genesis/MD (.md/.gen/.32x), N64 (.n64/.z64), NDS and Atari (.j64/.a26/.a52/.a78), all on by default; untick a system to hide its ROMs. Most importantly, Virtual Boy (.vb)
+- **System tick boxes (fork)** - GBA, GBC, GB, GG, NES, SNES (.smc/.sfc), Genesis/MD (.md/.gen/.32x), N64 (.n64/.z64), NDS and Atari (.j64/.a26/.a52/.a78), all on by default; untick a system to hide its ROMs. 
 - **Status tracking** - archives marked "Extracted" when their ROM counterpart exists
 - **Safe cleanup** - "Delete Archived Only" and "Delete Extracted Only" buttons for safe one-click cleanup after operations
 
