@@ -5,7 +5,7 @@ Constants and configuration for ROM Librarian
 import os
 
 # App version
-VERSION = "1.3.0"
+VERSION = "2.0.0"
 
 # File paths
 CONFIG_FILE = os.path.join(os.path.expanduser("~"), ".rom_librarian_config.json")

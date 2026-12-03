@@ -5,7 +5,9 @@ All notable changes to ROM Librarian will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.0] - 2026-12-03 (ROM Librarian Extended)
+
+First release of the ROM Librarian Extended fork. The update checker now follows this fork's releases.
 
 ### Added
 - **Conversion sub-tabs** - Xbox (ISO/Folder → XISO), GameCube/Wii (ISO ↔ RVZ), PSP (ISO ↔ CSO, ISO → CHD), PSX>PSP (PSX ISO or BIN/CUE → PSP EBOOT), 3DS (.3ds/.cci → CIA via 3dsconv), Switch (NSP/XCI ↔ NSZ/XCZ, Folder → NSP, unpack to folder) and PS3/PS4 (PS3 Folder/PKG → ISO, PS3 PKG → Folder, PS3 ISO/Folder → PKG, PS4 Folder ↔ PKG via PkgTool) alongside the existing CHD conversions
@@ -126,6 +128,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Compare Collections Tab
 - Auto-updater functionality
 
+[2.0.0]: https://github.com/immaculatevibes2025/ROM-Librarian-Extended/releases/tag/v2.0.0
 [1.3.0]: https://github.com/Roboall93/ROM-Librarian/releases/tag/v1.3.0
 [1.2.1]: https://github.com/Roboall93/ROM-Librarian/releases/tag/v1.2.1
 [1.2.0]: https://github.com/Roboall93/ROM-Librarian/releases/tag/v1.2.0

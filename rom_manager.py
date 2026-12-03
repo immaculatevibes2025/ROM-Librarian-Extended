@@ -66,7 +66,7 @@ except Exception as e:
         print(f"Warning: ttkbootstrap import failed: {str(e)}. Using default theme.")
 
 # Log application startup (logger imported from core module)
-logger.info(f"ROM Librarian v{VERSION} starting up")
+logger.info(f"ROM Librarian Extended v{VERSION} starting up")
 logger.info(f"Log file: {LOG_FILE}")
 logger.info(f"Platform: {os.name}")
 
@@ -97,7 +97,7 @@ else:
 class ROMManager:
     def __init__(self, root, theme="light"):
         self.root = root
-        self.root.title("ROM Librarian")
+        self.root.title("ROM Librarian Extended")
         self.root.geometry("1200x950")
         self.root.minsize(1100, 900)  # Minimum window size
         self.current_theme = theme
@@ -205,7 +205,7 @@ class ROMManager:
         import webbrowser
 
         about_dialog = tk.Toplevel(self.root)
-        about_dialog.title("About ROM Librarian")
+        about_dialog.title("About ROM Librarian Extended")
         about_dialog.resizable(False, False)
         about_dialog.transient(self.root)
         set_window_icon(about_dialog)
@@ -215,14 +215,14 @@ class ROMManager:
         container.pack(fill=tk.BOTH, expand=True)
 
         # App name and version
-        title_label = tk.Label(container, text="ROM Librarian", font=("TkDefaultFont", 16, "bold"))
+        title_label = tk.Label(container, text="ROM Librarian Extended", font=("TkDefaultFont", 16, "bold"))
         title_label.pack(pady=(0, 5))
 
         subtitle_label = tk.Label(container, text="Retro Gaming Collection Organizer",
                                   font=("TkDefaultFont", 10, "italic"), foreground="#666666")
         subtitle_label.pack(pady=(0, 2))
 
-        author_label = tk.Label(container, text="by RobotWizard",
+        author_label = tk.Label(container, text="Original by RobotWizard - Extended fork",
                                 font=("TkDefaultFont", 9), foreground="#666666")
         author_label.pack(pady=(0, 15))
 
@@ -290,9 +290,9 @@ class ROMManager:
 
         def check_updates_worker():
             try:
-                url = "https://api.github.com/repos/Roboall93/ROM-Librarian/releases/latest"
+                url = "https://api.github.com/repos/immaculatevibes2025/ROM-Librarian-Extended/releases/latest"
                 req = urllib.request.Request(url)
-                req.add_header('User-Agent', 'ROM-Librarian')
+                req.add_header('User-Agent', 'ROM-Librarian-Extended')
 
                 with urllib.request.urlopen(req, timeout=5) as response:
                     data = json.loads(response.read().decode())
@@ -350,7 +350,7 @@ class ROMManager:
         title_label.pack(pady=(0, 15))
 
         # Version info
-        info_text = f"A new version of ROM Librarian is available!\n\n"
+        info_text = f"A new version of ROM Librarian Extended is available!\n\n"
         info_text += f"Current version: {VERSION}\n"
         info_text += f"Latest version: {version}"
 

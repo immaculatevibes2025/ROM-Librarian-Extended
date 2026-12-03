@@ -527,7 +527,7 @@ def _update_cue_files(cue_updates):
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="rom_librarian --cli",
-        description=f"ROM Librarian v{VERSION} - CLI mode",
+        description=f"ROM Librarian Extended v{VERSION} - CLI mode",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -540,7 +540,7 @@ Or run directly (no --cli prefix needed):
   python cli.py rename /mnt/roms/gba --pattern " \\(USA\\)" --replace ""
 """
     )
-    parser.add_argument('--version', action='version', version=f'ROM Librarian {VERSION}')
+    parser.add_argument('--version', action='version', version=f'ROM Librarian Extended {VERSION}')
 
     sub = parser.add_subparsers(dest='command', required=True)
 

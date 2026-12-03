@@ -1,0 +1,31 @@
+ROM Librarian Extended - Tools pack
+===================================
+
+Extract this zip into the ROM Librarian Extended folder so that the "tools"
+folder sits next to "ROM Librarian.exe". The app finds the tools there
+automatically.
+
+These programs are made by other people and are redistributed unchanged.
+Each one keeps its own licence; licence files that came with a tool are left
+in its folder. Source code and licence terms are available from each
+project's page below.
+
+Tool               Folder                Project page
+----               ------                ------------
+extract-xiso       tools/extract-xiso    https://github.com/XboxDev/extract-xiso
+zarchive           tools/zarchive        https://github.com/Exzap/ZArchive
+DolphinTool        tools/dolphin         https://github.com/dolphin-emu/dolphin
+                   (full Dolphin build; only DolphinTool.exe is used)
+maxcso             tools/maxcso          https://github.com/unknownbrackets/maxcso
+PSXPackager        tools/psxpackager     https://github.com/RupertAvery/PSXPackager
+3dsconv            tools/3dsconv         https://github.com/ihaveamac/3dsconv
+makerom            tools/makerom         https://github.com/3DSGuy/Project_CTR
+NXConvert          tools/nxformat        https://github.com/fab918/nxformat
+ps3iso-utils       tools/ps3iso-utils    https://github.com/bucanero/ps3iso-utils
+PkgTool            tools/pkgtool         https://github.com/maxton/LibOrbisPkg
+
+Not included:
+- nsz (Switch NSZ/XCZ modes): install with "pip install nsz".
+- chdman is already bundled inside the main ROM Librarian Extended download.
+- Keys and console files (prod.keys, boot9.bin) are never included; they must
+  come from your own console.

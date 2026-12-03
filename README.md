@@ -1,4 +1,4 @@
-# ROM Librarian
+# ROM Librarian Extended
 
 A cross-platform desktop application for managing, organizing, and maintaining retro gaming ROM collections.
 
@@ -135,9 +135,10 @@ A cross-platform desktop application for managing, organizing, and maintaining r
 
 #### For End Users (Recommended)
 
-1. **Download** the latest `ROM-Librarian-vX.X.X-Windows.zip` from the [Releases](https://github.com/Roboall93/ROM-Librarian/releases) page
+1. **Download** the latest `ROM-Librarian-Extended-vX.X.X-Windows.zip` from the [Releases](https://github.com/immaculatevibes2025/ROM-Librarian-Extended/releases) page
 2. **Extract** the ZIP file to any location on your computer
 3. **Run** `ROM Librarian.exe` from the extracted folder
+4. **Optional - converter tools:** download `ROM-Librarian-Extended-vX.X.X-Tools.zip` from the same release and extract it into the same folder, so a `tools` folder sits next to `ROM Librarian.exe`. Without it, every Conversion sub-tab except CHD asks you to download or locate its tool
 
 No Python installation required! The application is fully portable.
 
@@ -145,7 +146,9 @@ No Python installation required! The application is fully portable.
 
 #### For End Users (Recommended)
 
-1. **Download** the latest `ROM-Librarian-vX.X.X-Linux.tar.gz` from the [Releases](https://github.com/Roboall93/ROM-Librarian/releases) page
+This fork does not publish Linux builds yet - run it from source (see [For Developers](#for-developers)), or use the original project's Linux build:
+
+1. **Download** the latest `ROM-Librarian-vX.X.X-Linux.tar.gz` from the original [Releases](https://github.com/Roboall93/ROM-Librarian/releases) page
 2. **Extract** the archive:
    ```bash
    tar -xzf ROM-Librarian-vX.X.X-Linux.tar.gz
@@ -382,7 +385,7 @@ All commands support `--yes` / `-y` to skip confirmation prompts, which is usefu
 
 - **Developed by:** RobotWizard
 - **Fork additions:** conversion sub-tabs, per-tab folders and the other changes listed in [What's New in This Fork](#whats-new-in-this-fork)
-- **Converter tools** (not included in this repository; download them from the links in the Conversion table and put them in a `tools` folder next to the app): extract-xiso, zarchive, DolphinTool, maxcso, PSXPackager, 3dsconv, makerom, nsz, NXConvert, ps3iso-utils, PkgTool
+- **Converter tools** (not stored in this repository; get them all from the release's Tools zip, or download each one from the links in the Conversion table into a `tools` folder next to the app): extract-xiso, zarchive, DolphinTool, maxcso, PSXPackager, 3dsconv, makerom, nsz, NXConvert, ps3iso-utils, PkgTool
 - **Built with:** [Claude Code](https://claude.ai/claude-code) by Anthropic
 - **App Icon:** [Game cartridge icons by Creatype - Flaticon](https://www.flaticon.com/free-icons/game-cartridge)
 
