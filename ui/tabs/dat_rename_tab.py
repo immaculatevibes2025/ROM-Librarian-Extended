@@ -11,6 +11,7 @@ import threading
 from datetime import datetime
 
 from .base_tab import BaseTab
+from ui.folder_bar import FolderBar
 from ui.helpers import ProgressDialog, show_info, show_warning, show_error, ask_yesno
 from ui.tree_utils import sort_treeview
 from ui.formatters import parse_size
@@ -44,6 +45,9 @@ class DATRenameTab(BaseTab):
 
     def setup(self):
         """Setup the DAT rename tab for bulk renaming using DAT files"""
+        # ROM folder selector (used by this tab only)
+        self.folder_bar = FolderBar(self.tab, self.manager, "dat_rename", self._on_folder_changed)
+
         # === GUIDANCE TEXT ===
         guidance_frame = ttk.Frame(self.tab)
         guidance_frame.pack(fill=tk.X, pady=(0, 10))
@@ -189,22 +193,28 @@ class DATRenameTab(BaseTab):
                 self.dat_hash_map = {}
                 self.dat_file_var.set("No DAT file selected")
 
+    def _on_folder_changed(self):
+        """The tab's ROM folder selection changed"""
+        if self.dat_hash_map:
+            self._update_dat_status_with_file_count()
+
     def _update_dat_status_with_file_count(self):
         """Update the DAT rename status with ROM file count"""
-        current_folder = self.get_current_folder()
-        if not current_folder or not os.path.exists(current_folder):
+        scan_folders = [f for f in self.folder_bar.get_scan_folders() if os.path.exists(f)]
+        if not scan_folders:
             self.dat_scan_status_var.set(f"DAT file loaded: {len(self.dat_hash_map)} hash entries. Select a ROM folder to continue.")
             return
 
         # Quick count of ROM files
         rom_count = 0
         try:
-            for root_dir, dirs, files in os.walk(current_folder):
-                dirs[:] = [d for d in dirs if d.lower() not in EXCLUDED_FOLDER_NAMES]
-                for filename in files:
-                    file_path = os.path.join(root_dir, filename)
-                    if self.manager.should_include_file(file_path, filter_mode="rom_only"):
-                        rom_count += 1
+            for current_folder in scan_folders:
+                for root_dir, dirs, files in os.walk(current_folder):
+                    dirs[:] = [d for d in dirs if d.lower() not in EXCLUDED_FOLDER_NAMES]
+                    for filename in files:
+                        file_path = os.path.join(root_dir, filename)
+                        if self.manager.should_include_file(file_path, filter_mode="rom_only"):
+                            rom_count += 1
 
             if rom_count > 0:
                 self.dat_scan_status_var.set(f"DAT loaded ({len(self.dat_hash_map)} entries). Found {rom_count} ROM file(s) in folder. Click 'Start Scan & Match'.")
@@ -215,10 +225,11 @@ class DATRenameTab(BaseTab):
 
     def start_dat_scan(self):
         """Start scanning and matching ROMs against the DAT file"""
-        current_folder = self.get_current_folder()
+        # With "Scan all saved folders" on this covers every saved folder
+        scan_folders = [f for f in self.folder_bar.get_scan_folders() if os.path.exists(f)]
 
         # Validation
-        if not current_folder or not os.path.exists(current_folder):
+        if not scan_folders:
             show_warning(self.root, "No Folder Selected", "Please select a ROM folder first.")
             return
 
@@ -241,7 +252,7 @@ class DATRenameTab(BaseTab):
         self.dat_scan_status_var.set("Starting scan...")
 
         # Start background thread
-        thread = threading.Thread(target=self._dat_scan_worker, args=(current_folder,), daemon=True)
+        thread = threading.Thread(target=self._dat_scan_worker, args=(scan_folders,), daemon=True)
         thread.start()
 
     def stop_dat_scan(self):
@@ -250,24 +261,25 @@ class DATRenameTab(BaseTab):
         self.dat_scan_status_var.set("Cancelling scan...")
         self.dat_stop_scan_button.config(state="disabled")
 
-    def _dat_scan_worker(self, scan_folder):
+    def _dat_scan_worker(self, scan_folders):
         """Worker thread for scanning and matching files"""
         try:
             # Get all ROM files
             rom_files = []
-            for root_dir, dirs, files in os.walk(scan_folder):
-                # Check for cancellation
-                if self.dat_scan_cancelled:
-                    self.root.after(0, self._dat_scan_cancelled)
-                    return
+            for scan_folder in scan_folders:
+                for root_dir, dirs, files in os.walk(scan_folder):
+                    # Check for cancellation
+                    if self.dat_scan_cancelled:
+                        self.root.after(0, self._dat_scan_cancelled)
+                        return
 
-                # Filter out excluded folders
-                dirs[:] = [d for d in dirs if d.lower() not in EXCLUDED_FOLDER_NAMES]
+                    # Filter out excluded folders
+                    dirs[:] = [d for d in dirs if d.lower() not in EXCLUDED_FOLDER_NAMES]
 
-                for filename in files:
-                    file_path = os.path.join(root_dir, filename)
-                    if self.manager.should_include_file(file_path, filter_mode="rom_only"):
-                        rom_files.append(file_path)
+                    for filename in files:
+                        file_path = os.path.join(root_dir, filename)
+                        if self.manager.should_include_file(file_path, filter_mode="rom_only"):
+                            rom_files.append(file_path)
 
             total_files = len(rom_files)
             if total_files == 0:
@@ -396,18 +408,19 @@ class DATRenameTab(BaseTab):
 
     def _export_unmatched_files(self):
         """Export unmatched files to a text file"""
-        current_folder = self.get_current_folder()
-        if not current_folder:
+        scan_folders = self.folder_bar.get_scan_folders()
+        if not scan_folders:
             return
 
         # Get list of all scanned files
         all_files = set()
-        for root_dir, dirs, files in os.walk(current_folder):
-            dirs[:] = [d for d in dirs if d.lower() not in EXCLUDED_FOLDER_NAMES]
-            for filename in files:
-                file_path = os.path.join(root_dir, filename)
-                if self.manager.should_include_file(file_path, filter_mode="rom_only"):
-                    all_files.add(os.path.basename(filename))
+        for current_folder in scan_folders:
+            for root_dir, dirs, files in os.walk(current_folder):
+                dirs[:] = [d for d in dirs if d.lower() not in EXCLUDED_FOLDER_NAMES]
+                for filename in files:
+                    file_path = os.path.join(root_dir, filename)
+                    if self.manager.should_include_file(file_path, filter_mode="rom_only"):
+                        all_files.add(os.path.basename(filename))
 
         # Get list of matched files
         matched_files = set(os.path.basename(path) for path, _, status in self.dat_matched_files if status != "ERROR")
@@ -866,10 +879,8 @@ class DATRenameTab(BaseTab):
 
     def dat_refresh_scan(self):
         """Refresh the DAT scan with current folder and DAT file"""
-        current_folder = self.get_current_folder()
-
         # Check if we have both folder and DAT file selected
-        if not current_folder:
+        if not self.folder_bar.get_scan_folders():
             show_warning(self.root, "No Folder", "Please select a ROM folder first.")
             return
 
@@ -883,38 +894,41 @@ class DATRenameTab(BaseTab):
     def _update_gamelist_if_enabled(self, checkbox_var, undo_history, success_count):
         """
         Helper to update gamelist.xml if checkbox is enabled.
+        Each scanned folder that had files renamed gets its own gamelist.xml updated.
         Returns number of paths updated.
         """
         if not checkbox_var.get() or success_count == 0:
             return 0
 
-        try:
-            current_folder = self.get_current_folder()
-            # Create rename map from undo history: {old_path: new_path}
-            rename_map = {old_path: new_path for new_path, old_path in undo_history}
-            return update_gamelist_xml(current_folder, rename_map)
-        except Exception:
-            # Don't fail the whole operation if gamelist update fails
-            return 0
+        # Group the renames by scanned folder: {folder: {old_path: new_path}}
+        by_folder = {}
+        for new_path, old_path in undo_history:
+            by_folder.setdefault(self.folder_bar.scan_root_for(old_path), {})[old_path] = new_path
+
+        updated = 0
+        for folder, rename_map in by_folder.items():
+            try:
+                updated += update_gamelist_xml(folder, rename_map)
+            except Exception:
+                # Don't fail the whole operation if gamelist update fails
+                pass
+        return updated
 
     def _restore_gamelist_backup(self):
         """
-        Helper to restore gamelist.xml from backup.
-        Returns True if backup was restored, False otherwise.
+        Helper to restore gamelist.xml from backup in every scanned folder.
+        Returns True if any backup was restored, False otherwise.
         """
-        current_folder = self.get_current_folder()
-        if not current_folder:
-            return False
-
-        gamelist_path = os.path.join(current_folder, "gamelist.xml")
-        backup_path = gamelist_path + ".backup"
-
-        if not os.path.exists(backup_path):
-            return False
-
-        try:
-            shutil.copy2(backup_path, gamelist_path)
-            os.remove(backup_path)
-            return True
-        except Exception:
-            return False
+        restored = False
+        for folder in self.folder_bar.get_scan_folders():
+            gamelist_path = os.path.join(folder, "gamelist.xml")
+            backup_path = gamelist_path + ".backup"
+            if not os.path.exists(backup_path):
+                continue
+            try:
+                shutil.copy2(backup_path, gamelist_path)
+                os.remove(backup_path)
+                restored = True
+            except Exception:
+                pass
+        return restored

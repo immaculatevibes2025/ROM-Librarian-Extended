@@ -1,5 +1,7 @@
 # Required
 py7zr>=1.1.0
+pycdlib>=1.14.0
 
 # Optional - for theme support (light/dark mode)
-ttkbootstrap>=1.10.0
+# (2.x restyles the whole app and breaks the dark theme - stay on 1.x)
+ttkbootstrap>=1.10.0,<2.0

@@ -11,8 +11,10 @@ import zipfile
 import py7zr
 
 from .base_tab import BaseTab
-from ui.helpers import ProgressDialog, show_info, ask_yesno
-from ui.tree_utils import create_scrolled_treeview, sort_treeview, get_files_from_tree
+from ui.helpers import ProgressDialog, ToolTip, show_info, ask_yesno
+from ui.folder_bar import FolderBar
+from ui.tree_utils import (create_scrolled_treeview, sort_treeview, get_paths_from_tree,
+                           set_folder_column_visible)
 from ui.formatters import format_size, parse_size, format_operation_results
 from core import logger
 
@@ -26,8 +28,27 @@ class CompressionTab(BaseTab):
         self.setup()
         self.add_to_notebook("Compression")
 
+    # Tick box label -> file extensions listed in the Uncompressed pane
+    SYSTEM_EXTENSIONS = (
+        ("GBA", (".gba",)),
+        ("GBC", (".gbc",)),
+        ("GB", (".gb",)),
+        ("GG", (".gg",)),
+        ("NES", (".nes",)),
+        ("SNES", (".smc", ".sfc")),
+        ("Genesis/MD", (".md", ".gen", ".32x")),
+        ("N64", (".n64", ".z64")),
+        ("NDS", (".nds",)),
+        ("Atari", (".j64", ".a26", ".a52", ".a78")),
+    )
+    # Listed all the time, with no tick box
+    ALWAYS_ON_EXTENSIONS = (".vb",)
+
     def setup(self):
         """Setup the compression tab with dual-pane layout"""
+        # ROM folder selector (used by this tab only)
+        self.folder_bar = FolderBar(self.tab, self.manager, "compression", self.refresh_compression_lists)
+
         # === GUIDANCE TEXT ===
         guidance_frame = ttk.Frame(self.tab)
         guidance_frame.pack(fill=tk.X, pady=(0, 10))
@@ -37,22 +58,19 @@ class CompressionTab(BaseTab):
                                    foreground="#666666")
         guidance_label.pack(anchor=tk.W)
 
-        # Top control frame - File extension selector
+        # Top control frame - system tick boxes (all on by default)
         control_frame = ttk.Frame(self.tab)
         control_frame.pack(fill=tk.X, pady=(0, 10))
 
-        ttk.Label(control_frame, text="File Extension:").pack(side=tk.LEFT, padx=(0, 5))
-        self.compress_ext_var = tk.StringVar(value="*.gba")
-        ext_entry = ttk.Entry(control_frame, textvariable=self.compress_ext_var, width=15)
-        ext_entry.pack(side=tk.LEFT, padx=(0, 10))
-
-        # Common extension quick buttons
-        ttk.Label(control_frame, text="Quick:").pack(side=tk.LEFT, padx=(10, 5))
-        common_exts = ["*.gba", "*.gbc", "*.gb", "*.smc", "*.sfc", "*.nes", "*.md", "*.n64"]
-        for ext in common_exts:
-            btn = ttk.Button(control_frame, text=ext.replace("*.", "").upper(), width=5,
-                           command=lambda e=ext: self.set_compression_extension(e))
-            btn.pack(side=tk.LEFT, padx=2)
+        ttk.Label(control_frame, text="Systems:").pack(side=tk.LEFT, padx=(0, 8))
+        self.system_vars = {}
+        for label, exts in self.SYSTEM_EXTENSIONS:
+            var = tk.BooleanVar(value=True)
+            self.system_vars[label] = var
+            check = ttk.Checkbutton(control_frame, text=label, variable=var,
+                                    command=self.refresh_compression_lists)
+            check.pack(side=tk.LEFT, padx=(0, 10))
+            ToolTip(check, "Lists " + ", ".join(exts) + " files", delay=800)
 
         # Dual-pane container
         panes_frame = ttk.Frame(self.tab)
@@ -69,7 +87,7 @@ class CompressionTab(BaseTab):
         left_list_frame = ttk.Frame(left_pane)
         left_list_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
 
-        self.uncompressed_tree = create_scrolled_treeview(left_list_frame, ("filename", "size", "status"))
+        self.uncompressed_tree = create_scrolled_treeview(left_list_frame, ("filename", "size", "status", "folder"))
         self.uncompressed_tree.heading("filename", text="Filename",
                                        command=lambda: sort_treeview(self.uncompressed_tree, "filename", False, parse_size))
         self.uncompressed_tree.heading("size", text="Size",
@@ -79,6 +97,9 @@ class CompressionTab(BaseTab):
         self.uncompressed_tree.column("filename", width=250)
         self.uncompressed_tree.column("size", width=80)
         self.uncompressed_tree.column("status", width=70)
+        self.uncompressed_tree.heading("folder", text="Folder")
+        self.uncompressed_tree.column("folder", width=200)
+        set_folder_column_visible(self.uncompressed_tree, False)
         self.manager.setup_custom_selection(self.uncompressed_tree)
 
         # Left pane buttons
@@ -116,7 +137,7 @@ class CompressionTab(BaseTab):
         right_list_frame = ttk.Frame(right_pane)
         right_list_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
 
-        self.compressed_tree = create_scrolled_treeview(right_list_frame, ("filename", "size", "status"))
+        self.compressed_tree = create_scrolled_treeview(right_list_frame, ("filename", "size", "status", "folder"))
         self.compressed_tree.heading("filename", text="Filename",
                                      command=lambda: sort_treeview(self.compressed_tree, "filename", False, parse_size))
         self.compressed_tree.heading("size", text="Size",
@@ -126,6 +147,9 @@ class CompressionTab(BaseTab):
         self.compressed_tree.column("filename", width=250)
         self.compressed_tree.column("size", width=80)
         self.compressed_tree.column("status", width=70)
+        self.compressed_tree.heading("folder", text="Folder")
+        self.compressed_tree.column("folder", width=200)
+        set_folder_column_visible(self.compressed_tree, False)
         self.manager.setup_custom_selection(self.compressed_tree)
 
         # Right pane buttons
@@ -152,42 +176,56 @@ class CompressionTab(BaseTab):
         self.compression_status_var = tk.StringVar(value="")
         ttk.Label(self.tab, textvariable=self.compression_status_var).pack(fill=tk.X)
 
+        # Show the folder this tab had open last time
+        if self.folder_bar.get_scan_folders():
+            self.root.after(0, self.refresh_compression_lists)
 
-    def set_compression_extension(self, extension):
-        """Set the file extension filter"""
-        self.compress_ext_var.set(extension)
-        self.refresh_compression_lists()
+
+    def selected_extensions(self):
+        """Extensions of every ticked system"""
+        exts = list(self.ALWAYS_ON_EXTENSIONS)
+        for label, system_exts in self.SYSTEM_EXTENSIONS:
+            if self.system_vars[label].get():
+                exts.extend(system_exts)
+        return tuple(exts)
 
     def refresh_compression_lists(self):
         """Refresh both uncompressed and compressed file lists"""
-        current_folder = self.get_current_folder()
-        if not current_folder:
-            return
+        folders = self.folder_bar.get_scan_folders()
 
         # Clear both trees
         for tree in (self.uncompressed_tree, self.compressed_tree):
             for item in tree.get_children():
                 tree.delete(item)
+            # The Folder column only matters when several folders are listed
+            set_folder_column_visible(tree, len(folders) > 1)
 
-        # Get extension pattern
-        ext_pattern = self.compress_ext_var.get()
-        if not ext_pattern.startswith("*."):
-            ext_pattern = f"*.{ext_pattern}"
+        if not folders:
+            self.compression_status_var.set("")
+            return
 
-        try:
-            # Get all files in folder
-            all_files = []
-            for filename in os.listdir(current_folder):
-                file_path = os.path.join(current_folder, filename)
-                if os.path.isfile(file_path):
-                    all_files.append(filename)
+        extensions = self.selected_extensions()
+        uncompressed_count = 0
+        archived_count = 0
+        compressed_count = 0
+        extracted_count = 0
+        unreadable = []
+
+        for current_folder in folders:
+            try:
+                # Get all files in folder
+                all_files = []
+                for filename in os.listdir(current_folder):
+                    file_path = os.path.join(current_folder, filename)
+                    if os.path.isfile(file_path):
+                        all_files.append(filename)
+            except Exception as e:
+                unreadable.append(f"{current_folder}: {e}")
+                continue
 
             # Populate left pane (uncompressed files matching extension)
-            import fnmatch
-            uncompressed_count = 0
-            archived_count = 0
             for filename in all_files:
-                if fnmatch.fnmatch(filename.lower(), ext_pattern.lower()):
+                if extensions and filename.lower().endswith(extensions):
                     file_path = os.path.join(current_folder, filename)
                     size = os.path.getsize(file_path)
                     size_str = format_size(size)
@@ -200,13 +238,10 @@ class CompressionTab(BaseTab):
                     if status == "Archived":
                         archived_count += 1
 
-                    self.uncompressed_tree.insert("", "end", values=(filename, size_str, status))
+                    self.uncompressed_tree.insert("", "end", values=(filename, size_str, status, current_folder))
                     uncompressed_count += 1
 
             # Populate right pane (ZIP and 7z archives)
-            compressed_count = 0
-            extracted_count = 0
-            all_files_lower = {f.lower() for f in all_files}
             for filename in all_files:
                 if filename.lower().endswith((".zip", ".7z")):
                     file_path = os.path.join(current_folder, filename)
@@ -221,27 +256,21 @@ class CompressionTab(BaseTab):
                     status = "Extracted" if has_extracted else ""
                     if has_extracted:
                         extracted_count += 1
-                    self.compressed_tree.insert("", "end", values=(filename, size_str, status))
+                    self.compressed_tree.insert("", "end", values=(filename, size_str, status, current_folder))
                     compressed_count += 1
 
-            # Update status
-            status_msg = f"Uncompressed: {uncompressed_count} | Compressed: {compressed_count}"
-            self.compression_status_var.set(status_msg)
+        # Update status
+        status_msg = f"Uncompressed: {uncompressed_count} | Compressed: {compressed_count}"
+        if len(folders) > 1:
+            status_msg += f" | {len(folders)} saved folders"
+        self.compression_status_var.set(status_msg)
 
-            # Enable/disable "Delete Archived Only" button
-            if archived_count > 0:
-                self.delete_archived_btn.config(state="normal")
-            else:
-                self.delete_archived_btn.config(state="disabled")
+        # Enable/disable the safe-cleanup buttons
+        self.delete_archived_btn.config(state="normal" if archived_count > 0 else "disabled")
+        self.delete_extracted_btn.config(state="normal" if extracted_count > 0 else "disabled")
 
-            # Enable/disable "Delete Extracted Only" button
-            if extracted_count > 0:
-                self.delete_extracted_btn.config(state="normal")
-            else:
-                self.delete_extracted_btn.config(state="disabled")
-
-        except Exception as e:
-            show_info(self.root, "Error", f"Failed to refresh lists:\n{str(e)}")
+        if unreadable:
+            show_info(self.root, "Error", "Failed to refresh lists:\n" + "\n".join(unreadable))
 
     def compress_selected_roms(self):
         """Compress selected ROMs from the left pane"""
@@ -253,12 +282,8 @@ class CompressionTab(BaseTab):
 
     def _compress_roms(self, selected_only=True):
         """Compress ROM files from the left pane"""
-        current_folder = self.get_current_folder()
-        if not current_folder:
-            return
-
-        # Get files from tree
-        files = get_files_from_tree(self.uncompressed_tree, current_folder, selected_only)
+        # Get files from tree (each row carries its own folder)
+        files = get_paths_from_tree(self.uncompressed_tree, selected_only)
         if not files:
             msg = "Please select files to compress" if selected_only else "No files to compress"
             show_info(self.root, "Compress", msg)
@@ -306,12 +331,8 @@ class CompressionTab(BaseTab):
 
     def _extract_zips(self, selected_only=True):
         """Extract ZIP and 7z files from the right pane"""
-        current_folder = self.get_current_folder()
-        if not current_folder:
-            return
-
-        # Get files from tree
-        files = get_files_from_tree(self.compressed_tree, current_folder, selected_only)
+        # Get files from tree (each row carries its own folder)
+        files = get_paths_from_tree(self.compressed_tree, selected_only)
         if not files:
             msg = "Please select archives to extract" if selected_only else "No archives to extract"
             show_info(self.root, "Extract", msg)
@@ -347,11 +368,7 @@ class CompressionTab(BaseTab):
 
     def delete_selected_zips(self):
         """Delete selected archive files from the right pane"""
-        current_folder = self.get_current_folder()
-        if not current_folder:
-            return
-
-        files = get_files_from_tree(self.compressed_tree, current_folder, selected_only=True)
+        files = get_paths_from_tree(self.compressed_tree, selected_only=True)
         if not files:
             show_info(self.root, "Delete", "Please select archives to delete")
             return
@@ -376,16 +393,12 @@ class CompressionTab(BaseTab):
 
     def delete_archived_roms(self):
         """Delete ONLY ROM files that have corresponding ZIP archives (safe cleanup)"""
-        current_folder = self.get_current_folder()
-        if not current_folder:
-            return
-
         # Get files with "Archived" status
         files_to_delete = []
         for item in self.uncompressed_tree.get_children():
             values = self.uncompressed_tree.item(item, "values")
-            if len(values) > 2 and values[2] == "Archived":
-                full_path = os.path.join(current_folder, values[0])
+            if len(values) > 3 and values[2] == "Archived":
+                full_path = os.path.join(values[3], values[0])
                 if os.path.exists(full_path):
                     files_to_delete.append((values[0], full_path))
 
@@ -426,16 +439,12 @@ class CompressionTab(BaseTab):
 
     def delete_extracted_archives(self):
         """Delete ONLY archives that have corresponding extracted files (safe cleanup)"""
-        current_folder = self.get_current_folder()
-        if not current_folder:
-            return
-
         # Get archives with "Extracted" status
         files_to_delete = []
         for item in self.compressed_tree.get_children():
             values = self.compressed_tree.item(item, "values")
-            if len(values) > 2 and values[2] == "Extracted":
-                full_path = os.path.join(current_folder, values[0])
+            if len(values) > 3 and values[2] == "Extracted":
+                full_path = os.path.join(values[3], values[0])
                 if os.path.exists(full_path):
                     files_to_delete.append((values[0], full_path))
 
@@ -475,8 +484,6 @@ class CompressionTab(BaseTab):
 
     def _perform_compression(self, compress_list, progress, delete_originals, compression_format, results):
         """Perform the actual compression operations (runs in worker thread)"""
-        current_folder = self.get_current_folder()
-
         for idx, file_path in enumerate(compress_list, 1):
             filename = os.path.basename(file_path)
             progress.update(idx, filename)
@@ -497,7 +504,8 @@ class CompressionTab(BaseTab):
                     archive_ext = ".zip"
 
                 archive_name = os.path.splitext(filename)[0] + archive_ext
-                archive_path = os.path.join(current_folder, archive_name)
+                # The archive is written next to its source file
+                archive_path = os.path.join(os.path.dirname(file_path), archive_name)
 
                 # Skip if archive already exists
                 if os.path.exists(archive_path):
@@ -566,13 +574,13 @@ class CompressionTab(BaseTab):
 
     def _perform_uncompression(self, archive_files, progress, delete_archives, results):
         """Perform the actual uncompression operations (runs in worker thread)"""
-        current_folder = self.get_current_folder()
-
         for idx, archive_path in enumerate(archive_files, 1):
             archive_filename = os.path.basename(archive_path)
             progress.update(idx, archive_filename)
 
             try:
+                # Extract next to the archive
+                current_folder = os.path.dirname(archive_path)
                 is_7z = archive_path.lower().endswith('.7z')
 
                 # Get list of files that will be extracted

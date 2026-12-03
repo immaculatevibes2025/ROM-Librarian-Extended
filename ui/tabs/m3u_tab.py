@@ -10,6 +10,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk
 from ui.tabs.base_tab import BaseTab
+from ui.folder_bar import FolderBar
 from ui import (
     ToolTip, ProgressDialog, show_info, show_error, show_warning, ask_yesno,
     create_scrolled_treeview, sort_treeview, parse_size
@@ -34,6 +35,9 @@ class M3UTab(BaseTab):
 
     def setup(self):
         """Setup the M3U playlist creation tab"""
+        # ROM folder selector (used by this tab only)
+        self.folder_bar = FolderBar(self.tab, self.manager, "m3u", None)
+
         # === GUIDANCE TEXT ===
         guidance_frame = ttk.Frame(self.tab)
         guidance_frame.pack(fill=tk.X, pady=(0, 10))
@@ -212,10 +216,9 @@ class M3UTab(BaseTab):
 
     def scan(self):
         """Scan for multi-disc games"""
-        current_folder = self.get_current_folder()
-        if not current_folder or not os.path.exists(current_folder):
+        if not [f for f in self.folder_bar.get_scan_folders() if os.path.exists(f)]:
             show_warning(self.root, "No Folder",
-                        "Please select a ROM folder first using the Browse button at the top")
+                        "Please select a ROM folder first using the Browse button on this tab")
             return
 
         # Clear previous results
@@ -236,7 +239,8 @@ class M3UTab(BaseTab):
         """Background worker for scanning multi-disc games"""
         try:
             scan_mode = self.scan_mode.get()
-            scan_folder = self.get_current_folder()
+            # With "Scan all saved folders" on this covers every saved folder
+            scan_roots = [f for f in self.folder_bar.get_scan_folders() if os.path.exists(f)]
 
             # Regex to match disc numbering patterns
             # Matches: (Disc 1), (Disc 2), (Disk 1), (CD 1), (CD1), etc.
@@ -250,16 +254,17 @@ class M3UTab(BaseTab):
             games_by_folder = {}
 
             # Scan files
-            if scan_mode == "folder_only":
-                folders_to_scan = [scan_folder]
-            else:
+            folders_to_scan = list(scan_roots)
+            if scan_mode != "folder_only":
                 # Get all folders, explicitly skipping .hidden folders
-                folders_to_scan = [scan_folder]
-                for root, dirs, _ in os.walk(scan_folder):
-                    # Modify dirs in-place to prevent os.walk from descending into .hidden
-                    dirs[:] = [d for d in dirs if d != '.hidden']
-                    for d in dirs:
-                        folders_to_scan.append(os.path.join(root, d))
+                for scan_folder in scan_roots:
+                    for root, dirs, _ in os.walk(scan_folder):
+                        # Modify dirs in-place to prevent os.walk from descending into .hidden
+                        dirs[:] = [d for d in dirs if d != '.hidden']
+                        for d in dirs:
+                            folders_to_scan.append(os.path.join(root, d))
+            # Saved folders can overlap - list each folder once
+            folders_to_scan = list(dict.fromkeys(os.path.normpath(f) for f in folders_to_scan))
 
             for folder in folders_to_scan:
                 if not os.path.exists(folder):
@@ -312,7 +317,7 @@ class M3UTab(BaseTab):
 
         total_games = 0
         total_discs = 0
-        current_folder = self.get_current_folder()
+        scan_roots = [os.path.normpath(f) for f in self.folder_bar.get_scan_folders()]
 
         for (folder, base_name), disc_list in sorted(multi_disc_games.items()):
             # Sort discs by disc number
@@ -335,10 +340,13 @@ class M3UTab(BaseTab):
             game_display_name = os.path.splitext(base_name)[0]
 
             # Get relative folder path for display
-            if folder == current_folder:
+            if len(scan_roots) > 1:
+                # Several saved folders are listed - show the full location
+                display_folder = folder
+            elif folder in scan_roots:
                 display_folder = "(root)"
             else:
-                display_folder = os.path.relpath(folder, current_folder)
+                display_folder = os.path.relpath(folder, scan_roots[0])
 
             item_id = self.tree.insert("", tk.END, values=(
                 checkbox,

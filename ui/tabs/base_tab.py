@@ -39,14 +39,6 @@ class BaseTab:
 
     # Common accessor methods for shared state
 
-    def get_current_folder(self):
-        """Get current folder from manager"""
-        return self.manager.current_folder
-
-    def get_files_data(self):
-        """Get files data from manager"""
-        return self.manager.files_data
-
     def set_status(self, message):
         """Set status bar message"""
         if hasattr(self.manager, 'status_label'):

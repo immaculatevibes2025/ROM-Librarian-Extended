@@ -35,6 +35,7 @@ a = Analysis(
         'py7zr.callbacks',
         'py7zr.compressor',
         'py7zr.properties',
+        'pycdlib',
         'texttable',
         'Cryptodome',
         'Cryptodome.Cipher',

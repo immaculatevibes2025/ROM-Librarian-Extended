@@ -5,6 +5,28 @@ All notable changes to ROM Librarian will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Conversion sub-tabs** - Xbox (ISO/Folder → XISO), GameCube/Wii (ISO ↔ RVZ), PSP (ISO ↔ CSO, ISO → CHD), PSX>PSP (PSX ISO or BIN/CUE → PSP EBOOT), 3DS (.3ds/.cci → CIA via 3dsconv), Switch (NSP/XCI ↔ NSZ/XCZ, Folder → NSP, unpack to folder) and PS3/PS4 (PS3 Folder/PKG → ISO, PS3 PKG → Folder, PS3 ISO/Folder → PKG, PS4 Folder ↔ PKG via PkgTool) alongside the existing CHD conversions
+- **CDI/GDI → CHD** in the CHD sub-tab (GDI track files are checked, and deleted with the sheet when source deletion is on)
+- **Xbox 360 sub-tab** - ISO → ZAR and ZAR → ISO (zarchive + extract-xiso) for Xenia Canary
+- **CHD deconversion** - a Deconversion Mode row in the CHD sub-tab: CHD → CUE/BIN, CHD → ISO and CHD → GDI
+- **CHD → ISO** in the PSP sub-tab and **CIA → 3DS/CCI** (via makerom, written as .cci) in the 3DS sub-tab
+- **Archive input for conversions** - `.zip` / `.7z` files containing a convertible file are listed and converted directly
+- **Locate tool...** button and `tools` folder lookup for external converters
+- **Per-tab ROM folders** - Rename, DAT Rename, Compression, M3U Creation, Duplicates and every Conversion sub-tab have their own folder row with a separate saved-folder list; each tab reopens its last folder. Browse can pick several folders at once and every picked folder is saved automatically
+- **Scan all saved folders** - each of those tabs can work across every folder saved in it in one run
+- **NX format** (Switch) - NSP/XCI → NX, Folder → NX and NX → Folder via NXConvert
+
+### Changed
+- The shared ROM Folder row at the top of the window is gone; folders are chosen per tab
+- Compression tab: the file extension box and quick buttons are replaced by system tick boxes (GBA, GBC, GB, GG, NES, SNES, Genesis/MD incl. .gen/.32x, N64, NDS, Atari incl. .j64/.a26/.a52/.a78), all on by default; .vb files are always listed
+- ttkbootstrap is pinned below 2.0; the 2.x series breaks the app's light/dark styling
+
+### Fixed
+- Changing the theme no longer overwrites other settings saved during the session
+
 ## [1.3.0] - 2026-03-28
 
 ### Added

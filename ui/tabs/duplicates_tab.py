@@ -12,6 +12,7 @@ import queue
 from datetime import datetime
 
 from .base_tab import BaseTab
+from ui.folder_bar import FolderBar
 from ui.helpers import ProgressDialog, ToolTip, show_info, show_warning, show_error, ask_yesno
 from ui.tree_utils import create_scrolled_treeview
 from ui.formatters import format_size, parse_size
@@ -59,6 +60,9 @@ class DuplicatesTab(BaseTab):
 
     def setup(self):
         """Setup the duplicates detection tab"""
+        # ROM folder selector (used by this tab only)
+        self.folder_bar = FolderBar(self.tab, self.manager, "duplicates", None)
+
         # === GUIDANCE TEXT ===
         guidance_frame = ttk.Frame(self.tab)
         guidance_frame.pack(fill=tk.X, pady=(0, 10))
@@ -277,9 +281,10 @@ class DuplicatesTab(BaseTab):
 
     def start_duplicate_scan(self):
         """Start scanning for duplicate files"""
-        current_folder = self.get_current_folder()
-        if not current_folder or not os.path.exists(current_folder):
-            show_warning(self.root, "No Folder", "Please select a ROM folder first using the Browse button at the top")
+        # With "Scan all saved folders" on this covers every saved folder
+        scan_folders = [f for f in self.folder_bar.get_scan_folders() if os.path.exists(f)]
+        if not scan_folders:
+            show_warning(self.root, "No Folder", "Please select a ROM folder first using the Browse button on this tab")
             return
 
         # Clear previous results
@@ -298,8 +303,8 @@ class DuplicatesTab(BaseTab):
         self.dup_summary_var.set("Scanning...")
 
         # Start scan in background thread
-        logger.info(f"Starting duplicate scan in folder: {current_folder}")
-        scan_thread = threading.Thread(target=self._scan_files_worker, args=(current_folder,), daemon=True)
+        logger.info(f"Starting duplicate scan in: {scan_folders}")
+        scan_thread = threading.Thread(target=self._scan_files_worker, args=(scan_folders,), daemon=True)
         scan_thread.start()
         logger.debug(f"Duplicate scan thread started: {scan_thread.name}")
 
@@ -309,9 +314,9 @@ class DuplicatesTab(BaseTab):
         self.dup_scan_status_var.set("Cancelling...")
         self.stop_scan_btn.config(state="disabled")
 
-    def _scan_files_worker(self, scan_folder):
+    def _scan_files_worker(self, scan_folders):
         """Background worker thread for scanning and hashing files"""
-        logger.debug(f"Duplicate scan worker started for: {scan_folder}")
+        logger.debug(f"Duplicate scan worker started for: {scan_folders}")
         try:
             # Reset cache hit counter for this scan
             self.cache_hits = 0
@@ -322,36 +327,20 @@ class DuplicatesTab(BaseTab):
             files_to_scan = []
             filtered_count = 0
 
-            if scan_mode == "folder_only":
-                # Only files in the selected folder
-                for item in os.listdir(scan_folder):
-                    full_path = os.path.join(scan_folder, item)
-                    if os.path.isfile(full_path):
-                        if self.manager.should_include_file(full_path, filter_mode):
-                            files_to_scan.append(full_path)
-                        else:
-                            filtered_count += 1
+            for scan_folder in scan_folders:
+                if scan_mode == "folder_only":
+                    # Only files in the selected folder
+                    for item in os.listdir(scan_folder):
+                        full_path = os.path.join(scan_folder, item)
+                        if os.path.isfile(full_path):
+                            if self.manager.should_include_file(full_path, filter_mode):
+                                files_to_scan.append(full_path)
+                            else:
+                                filtered_count += 1
 
-            elif scan_mode == "with_subfolders":
-                # All files in folder and subfolders
-                for root, dirs, files in os.walk(scan_folder):
-                    if self.scan_cancelled:
-                        break
-                    # Skip excluded folders
-                    if filter_mode == "rom_only":
-                        dirs[:] = [d for d in dirs if d.lower() not in EXCLUDED_FOLDER_NAMES]
-                    for filename in files:
-                        full_path = os.path.join(root, filename)
-                        if self.manager.should_include_file(full_path, filter_mode):
-                            files_to_scan.append(full_path)
-                        else:
-                            filtered_count += 1
-
-            elif scan_mode == "all_rom_folders":
-                # Scan parent directory
-                parent_dir = os.path.dirname(scan_folder)
-                if parent_dir:
-                    for root, dirs, files in os.walk(parent_dir):
+                elif scan_mode == "with_subfolders":
+                    # All files in folder and subfolders
+                    for root, dirs, files in os.walk(scan_folder):
                         if self.scan_cancelled:
                             break
                         # Skip excluded folders
@@ -363,20 +352,40 @@ class DuplicatesTab(BaseTab):
                                 files_to_scan.append(full_path)
                             else:
                                 filtered_count += 1
-                else:
-                    # No parent, just scan current
-                    for root, dirs, files_list in os.walk(scan_folder):
-                        if self.scan_cancelled:
-                            break
-                        # Skip excluded folders
-                        if filter_mode == "rom_only":
-                            dirs[:] = [d for d in dirs if d.lower() not in EXCLUDED_FOLDER_NAMES]
-                        for filename in files_list:
-                            full_path = os.path.join(root, filename)
-                            if self.manager.should_include_file(full_path, filter_mode):
-                                files_to_scan.append(full_path)
-                            else:
-                                filtered_count += 1
+
+                elif scan_mode == "all_rom_folders":
+                    # Scan parent directory
+                    parent_dir = os.path.dirname(scan_folder)
+                    if parent_dir:
+                        for root, dirs, files in os.walk(parent_dir):
+                            if self.scan_cancelled:
+                                break
+                            # Skip excluded folders
+                            if filter_mode == "rom_only":
+                                dirs[:] = [d for d in dirs if d.lower() not in EXCLUDED_FOLDER_NAMES]
+                            for filename in files:
+                                full_path = os.path.join(root, filename)
+                                if self.manager.should_include_file(full_path, filter_mode):
+                                    files_to_scan.append(full_path)
+                                else:
+                                    filtered_count += 1
+                    else:
+                        # No parent, just scan current
+                        for root, dirs, files_list in os.walk(scan_folder):
+                            if self.scan_cancelled:
+                                break
+                            # Skip excluded folders
+                            if filter_mode == "rom_only":
+                                dirs[:] = [d for d in dirs if d.lower() not in EXCLUDED_FOLDER_NAMES]
+                            for filename in files_list:
+                                full_path = os.path.join(root, filename)
+                                if self.manager.should_include_file(full_path, filter_mode):
+                                    files_to_scan.append(full_path)
+                                else:
+                                    filtered_count += 1
+
+            # Saved folders can overlap (or share a parent) - never hash a file twice
+            files_to_scan = list(dict.fromkeys(os.path.normpath(f) for f in files_to_scan))
 
             if self.scan_cancelled:
                 self.ui_update_queue.put(self._scan_cancelled)
@@ -1060,8 +1069,7 @@ class DuplicatesTab(BaseTab):
                 f.write(f"Total Wasted Space: {wasted_gb:.2f} GB\n\n")
 
                 # Write scan details
-                current_folder = self.get_current_folder()
-                f.write(f"Scan Folder: {current_folder}\n")
+                f.write(f"Scan Folder: {'; '.join(self.folder_bar.get_scan_folders())}\n")
                 f.write(f"Scan Mode: {self.scan_mode.get()}\n")
                 f.write(f"Hash Method: {self.hash_method.get().upper()}\n")
                 f.write("\n" + "=" * 80 + "\n\n")

@@ -55,3 +55,6 @@ release_temp/
 # Release packages
 ROM-Librarian-*.zip
 linux-build-env/
+
+# Downloaded converter tools
+tools/

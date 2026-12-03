@@ -108,8 +108,6 @@ class ROMManager:
         # Load config
         self.config = load_config()
 
-        self.current_folder = None
-        self.files_data = []  # List of (filename, size, full_path)
         self.sort_reverse = {}  # Track sort direction for each treeview column
         self.last_sort = {}  # Track last sort column and direction for each tree
         self.last_filtered_count = 0  # Track filtered files count for display
@@ -143,18 +141,12 @@ class ROMManager:
         # Menu bar
         self.setup_menubar()
 
-        # Top frame - Folder selection (shared across all tabs)
-        top_frame = ttk.Frame(self.root, padding="5")
-        top_frame.pack(fill=tk.X)
-
-        ttk.Label(top_frame, text="ROM Folder:").pack(side=tk.LEFT, padx=(0, 5))
-        self.folder_var = tk.StringVar()
-        ttk.Entry(top_frame, textvariable=self.folder_var, state="readonly", width=60).pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Button(top_frame, text="Browse...", command=self.browse_folder).pack(side=tk.LEFT)
+        # Shared status text (each tab has its own ROM folder selector)
+        self.status_var = tk.StringVar(value="Select a folder to begin")
 
         # Create tabbed notebook
         self.notebook = ttk.Notebook(self.root)
-        self.notebook.pack(fill=tk.BOTH, expand=True, padx=5, pady=(0, 5))
+        self.notebook.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
 
         # Create tabs
         self.rename_tab = RenameTab(self.notebook, self.root, self)
@@ -169,7 +161,6 @@ class ROMManager:
         bottom_frame = ttk.Frame(self.root, padding="5")
         bottom_frame.pack(fill=tk.X)
 
-        self.status_var = tk.StringVar(value="Select a folder to begin")
         ttk.Label(bottom_frame, textvariable=self.status_var).pack(side=tk.LEFT)
 
     def _set_app_icon(self):
@@ -435,9 +426,9 @@ class ROMManager:
             return
 
         # Save theme preference
-        config = load_config()
-        config["theme"] = theme
-        save_config(config)
+        # (uses the in-memory config so saved folders / tool paths are not lost)
+        self.config["theme"] = theme
+        save_config(self.config)
 
         # Map theme names to ttkbootstrap themes
         theme_map = {
@@ -565,45 +556,6 @@ class ROMManager:
         tree.bind("<B1-Motion>", on_drag)
         tree.bind("<ButtonRelease-1>", on_release)
 
-    def browse_folder(self):
-        """Open folder browser dialog"""
-        folder = filedialog.askdirectory(title="Select ROM Folder")
-        if folder:
-            self.current_folder = folder
-            self.folder_var.set(folder)
-            self.load_files()
-
-            # Auto-detect file extensions in the folder
-            self.auto_detect_extension()
-
-            # Update DAT rename status if DAT file is already loaded
-            if hasattr(self, 'dat_hash_map') and self.dat_hash_map:
-                self._update_dat_status_with_file_count()
-
-    def load_files(self):
-        """Load files from the selected folder"""
-        if not self.current_folder:
-            return
-
-        self.files_data = []
-        try:
-            for item in os.listdir(self.current_folder):
-                full_path = os.path.join(self.current_folder, item)
-                if os.path.isfile(full_path):
-                    size = os.path.getsize(full_path)
-                    self.files_data.append((item, size, full_path))
-
-            self.files_data.sort(key=lambda x: x[0].lower())
-
-            # Notify tabs about the loaded files
-            self.rename_tab.refresh_file_list()
-            self.compression_tab.refresh_compression_lists()
-
-            self.status_var.set(f"Loaded {len(self.files_data)} files")
-
-        except Exception as e:
-            show_error(self.root, "Error", f"Failed to load files: {str(e)}")
-
     # Note: Utility methods now imported from ui module:
     # - format_size, parse_size, get_file_metadata, format_operation_results from ui.formatters
     # - create_scrolled_treeview, sort_treeview, get_files_from_tree from ui.tree_utils
@@ -679,66 +631,6 @@ class ROMManager:
                 # Remove arrow from other columns
                 tree.heading(column, text=base_name,
                            command=lambda c=column: sort_treeview(tree, c, False, parse_size))
-
-    def reload_files(self):
-        """Reload files from disk (called by Refresh button)"""
-        if self.current_folder:
-            self.load_files()
-        self.status_var.set(f"Refreshed: {len(self.files_data)} files")
-
-    def auto_detect_extension(self):
-        """Auto-detect ROM file extensions in the current folder"""
-        if not self.current_folder:
-            return
-
-        # Common ROM extensions to look for
-        rom_extensions = [
-            '.gba', '.gbc', '.gb', '.smc', '.sfc', '.nes',
-            '.md', '.gen', '.n64', '.z64', '.v64', '.nds',
-            '.cia', '.3ds', '.iso', '.chd', '.cue', '.bin',
-            '.gcm', '.cso', '.wbfs', '.wad', '.u8'
-        ]
-
-        # Count files by extension
-        extension_counts = {}
-        try:
-            for item in os.listdir(self.current_folder):
-                full_path = os.path.join(self.current_folder, item)
-                if os.path.isfile(full_path):
-                    _, ext = os.path.splitext(item)
-                    ext_lower = ext.lower()
-                    if ext_lower in rom_extensions:
-                        extension_counts[ext_lower] = extension_counts.get(ext_lower, 0) + 1
-
-            # If we found ROM files, set to the most common extension
-            if extension_counts:
-                most_common_ext = max(extension_counts, key=extension_counts.get)
-                most_common_count = extension_counts[most_common_ext]
-
-                # Set the compression extension filter
-                self.compression_tab.compress_ext_var.set(f"*{most_common_ext}")
-                self.compression_tab.refresh_compression_lists()
-
-                # Update status to show what was detected
-                if len(extension_counts) > 1:
-                    other_exts = [f"{ext.upper()}: {count}" for ext, count in extension_counts.items() if ext != most_common_ext]
-                    detection_msg = f"Auto-detected: {most_common_count} {most_common_ext.upper()} files"
-                    if other_exts:
-                        detection_msg += f" (also found: {', '.join(other_exts[:3])})"
-                    self.status_var.set(detection_msg)
-                else:
-                    self.status_var.set(f"Auto-detected: {most_common_count} {most_common_ext.upper()} files")
-            else:
-                # Check if we have zip files
-                zip_count = sum(1 for _, _, path in self.files_data if path.lower().endswith('.zip'))
-                if zip_count > 0:
-                    self.status_var.set(f"Loaded {len(self.files_data)} files ({zip_count} zipped)")
-                else:
-                    self.status_var.set(f"Loaded {len(self.files_data)} files")
-
-        except Exception as e:
-            # Silently fail auto-detection
-            pass
 
     # ==================== DAT RENAME TAB METHODS ====================
 

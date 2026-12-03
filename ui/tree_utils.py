@@ -64,6 +64,29 @@ def sort_treeview(tree, col, reverse, parse_size_func=None):
         tree.move(item, '', index)
 
 
+def set_folder_column_visible(tree, visible):
+    """Show or hide a tree's "folder" column (used when scanning several folders)."""
+    columns = list(tree["columns"])
+    tree["displaycolumns"] = columns if visible else [c for c in columns if c != "folder"]
+
+
+def get_paths_from_tree(tree, selected_only=True, filename_col="filename"):
+    """
+    Extract file paths from a treeview whose rows carry their own "folder" column,
+    so one list can hold files from several folders.
+
+    Returns:
+        List of (full_path, item_id) tuples for existing files
+    """
+    items = tree.selection() if selected_only else tree.get_children()
+    files = []
+    for item in items:
+        full_path = os.path.join(tree.set(item, "folder"), tree.set(item, filename_col))
+        if os.path.exists(full_path):
+            files.append((full_path, item))
+    return files
+
+
 def get_files_from_tree(tree, folder, selected_only=True, filename_col=0):
     """
     Extract file paths from treeview items.

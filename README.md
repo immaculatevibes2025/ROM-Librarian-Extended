@@ -6,6 +6,19 @@ A cross-platform desktop application for managing, organizing, and maintaining r
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
+> **This is a fork** of [Roboall93/ROM-Librarian](https://github.com/Roboall93/ROM-Librarian) (based on v1.3.0) with extra conversion and folder features. It is **not an exact replacement** for the original: it grows ROM Librarian into an all-in-one tool that also covers newer consoles such as Xbox 360, 3DS, Switch, PS3 and PS4, and some of the original's behaviour has changed (for example, folders are now chosen per tab instead of in one shared row). The original's features are still here; the additions are listed below and marked **(fork)** in the feature list.
+
+## What's New in This Fork
+
+- **Per-tab ROM folders** - the shared folder row at the top is gone. Rename, DAT Rename, Compression, M3U Creation, Duplicates and every Conversion sub-tab have their own folder row and saved-folder list
+- **Multi-folder Browse** - pick several folders at once with Ctrl/Shift+click; every picked folder is saved automatically (no more Save Folder button)
+- **Scan all saved folders** - any of those tabs can work across all of its saved folders in one run
+- **Compression system tick boxes** - replace the extension box: GBA, GBC, GB, GG, NES, SNES, Genesis/MD, N64, NDS and Atari, all on by default (.vb is always listed)
+- **Conversion sub-tabs** - CHD, Xbox, Xbox 360, GameCube/Wii, PSP, PSX>PSP, 3DS, Switch and PS3/PS4, each with its own conversion modes
+- **CHD deconversion** - CHD → CUE/BIN, CHD → ISO and CHD → GDI, plus CDI/GDI → CHD for Dreamcast
+- **Convert straight from .zip / .7z** - archives containing a convertible file are listed and converted directly
+- **Tool lookup** - external converters are found next to the app, in a `tools` folder, on PATH, or via **Locate tool...**
+
 ## Features
 
 ### Rename Tab
@@ -41,7 +54,7 @@ A cross-platform desktop application for managing, organizing, and maintaining r
 - **ZIP and 7z compression** - choose your archive format via radio buttons
 - **Batch compress** ROMs to ZIP or 7z format (no external tools required)
 - **Batch extract** ZIP and 7z archives
-- **Auto-detection** of ROM file types in folder
+- **System tick boxes (fork)** - GBA, GBC, GB, GG, NES, SNES (.smc/.sfc), Genesis/MD (.md/.gen/.32x), N64 (.n64/.z64), NDS and Atari (.j64/.a26/.a52/.a78), all on by default; untick a system to hide its ROMs. Virtual Boy (.vb) files are always listed
 - **Status tracking** - archives marked "Extracted" when their ROM counterpart exists
 - **Safe cleanup** - "Delete Archived Only" and "Delete Extracted Only" buttons for safe one-click cleanup after operations
 
@@ -54,6 +67,29 @@ A cross-platform desktop application for managing, organizing, and maintaining r
 - **Source cleanup** - Optional deletion of source files after successful conversion
 - **Progress tracking** - Real-time progress with detailed error reporting
 - **Bundled chdman** - No separate installation required (Windows; Linux users need chdman in PATH)
+- **System sub-tabs (fork)** - one tab per platform, each with its own conversion modes:
+
+  | Sub-tab | Conversions | Tool needed |
+  |---|---|---|
+  | CHD | CUE/BIN → CHD, ISO → CHD, CDI/GDI → CHD (Dreamcast); Deconversion: CHD → CUE/BIN, CHD → ISO, CHD → GDI | chdman (bundled) |
+  | Xbox | ISO → XISO, Folder → XISO | [extract-xiso](https://github.com/XboxDev/extract-xiso/releases) |
+  | Xbox 360 | ISO → ZAR, ZAR → ISO (for Xenia Canary) | [zarchive](https://github.com/Exzap/ZArchive/releases) (ISO → ZAR also uses extract-xiso; the ISO image for ZAR → ISO is built in) |
+  | GameCube/Wii | ISO/GCM/WBFS/GCZ/WIA → RVZ, RVZ → ISO | DolphinTool (ships with [Dolphin](https://dolphin-emu.org/download/)) |
+  | PSP | ISO → CSO, CSO → ISO, ISO → CHD, CHD → ISO | [maxcso](https://github.com/unknownbrackets/maxcso/releases), chdman (bundled) |
+  | PSX>PSP | PSX ISO or BIN/CUE → PSP EBOOT | [PSXPackager](https://github.com/RupertAvery/PSXPackager/releases) |
+  | 3DS | .3ds / .cci → CIA, CIA → .cci | [3dsconv](https://github.com/ihaveamac/3dsconv/releases) (encrypted dumps also need your `boot9.bin` in `~/.3ds/`); [makerom](https://github.com/3DSGuy/Project_CTR/releases) for CIA → .cci (decrypted CIAs only) |
+  | Switch | NSP/XCI → NX, Folder → NX, NX → Folder, NSP/XCI → NSZ/XCZ, NSZ/XCZ → NSP/XCI, Folder → NSP, Unpack NSP/NSZ/XCI/XCZ → Folder | [NXConvert](https://github.com/fab918/nxformat/releases) for NX (decrypted DNSP/DXCI dumps or extracted folders only); [nsz](https://github.com/nicoboss/nsz/releases) (`pip install nsz`) + your `prod.keys` for NSZ/XCZ; folder packing and NSP/XCI unpacking are built in |
+  | PS3/PS4 | PS3 Folder → ISO, PS3 PKG → ISO, PS3 PKG → Folder, PS3 ISO → PKG, PS3 Folder → PKG, PS4 Folder → PKG, PS4 PKG → Folder | makeps3iso and extractps3iso from [ps3iso-utils](https://github.com/bucanero/ps3iso-utils/releases) for Folder → ISO and ISO → PKG (the other PS3 PKG modes are built in); [PkgTool](https://github.com/maxton/LibOrbisPkg/releases) for the PS4 modes |
+
+- **Tool lookup** - external tools are found in the ROM Librarian folder, a `tools` folder next to it, on PATH, or wherever you point the **Locate tool...** button
+- **Convert straight from archives** - `.zip` / `.7z` files containing a convertible file (e.g. an ISO inside a ZIP) are listed and converted directly; the archive is extracted to a temporary folder that is removed afterwards
+- **Notes** - CHD → ISO only works for CHDs holding a single plain data track (anything made from an ISO); discs with audio or raw tracks go through CHD → CUE/BIN. A CHD cannot be turned back into a CDI. The PS4 modes only work with fake PKGs (fPKG): retail PS4 PKGs are encrypted and cannot be unpacked. PS4 Folder → PKG needs an extracted game or DLC folder with `sce_sys/param.sfo` (a `.gp4` project in the folder is used if present). PS3 ISO/Folder → PKG packs the game's `PS3_GAME` contents into an unsigned homebrew-style PKG named `UP0001-<TITLE_ID>_00-0000000000000000` for CFW/HEN consoles; ISOs must be decrypted, files are packed as they are, and large games take a while (roughly 25 MB/s). The PS3 PKG reading modes support retail and homebrew PKGs; PKG → ISO produces a plain UDF image of the package contents.
+
+### Saved Folders (fork)
+- Every tab has its own **ROM Folder** row - Rename, DAT Rename, Compression, M3U Creation, Duplicates and each Conversion sub-tab keep a separate current folder and saved-folder list, so the PSP sub-tab can point at your PSP ISOs while Rename points somewhere else. Each tab reopens its last folder on start.
+- **Browse...** lets you pick one folder or several at once (Ctrl+click / Shift+click on Windows). Every folder you pick is saved to that tab's dropdown automatically; picking several also turns on **Scan all saved folders**
+- Pick any saved folder from the dropdown to load it again; **Remove** takes the current folder off the list (nothing is deleted from disk)
+- **Scan all saved folders** makes that tab work on every folder saved in it at once. A Folder column shows where each file lives, and results (renames, archives, converted files, M3Us) are always written next to their source. Compare Collections keeps its own two folder pickers.
 
 ### M3U Creation Tab
 - **Multi-disc game detection** (Disc 1, Disc 2, CD1, etc.)
@@ -179,7 +215,7 @@ pyinstaller rom_manager.py --onefile --noconsole --name "ROM-Librarian" \
 
 ## Usage
 
-1. **Select a ROM folder** using the Browse button at the top
+1. **Select a ROM folder** using the Browse button at the top of the tab you want to use
 2. **Navigate between tabs** to access different features
 3. **Preview changes** before applying (rename operations show previews)
 4. **Use tooltips** - Hover over buttons for 1-2 seconds to see descriptions
@@ -345,6 +381,8 @@ All commands support `--yes` / `-y` to skip confirmation prompts, which is usefu
 ## Credits
 
 - **Developed by:** RobotWizard
+- **Fork additions:** conversion sub-tabs, per-tab folders and the other changes listed in [What's New in This Fork](#whats-new-in-this-fork)
+- **Converter tools** (not included in this repository; download them from the links in the Conversion table and put them in a `tools` folder next to the app): extract-xiso, zarchive, DolphinTool, maxcso, PSXPackager, 3dsconv, makerom, nsz, NXConvert, ps3iso-utils, PkgTool
 - **Built with:** [Claude Code](https://claude.ai/claude-code) by Anthropic
 - **App Icon:** [Game cartridge icons by Creatype - Flaticon](https://www.flaticon.com/free-icons/game-cartridge)
 

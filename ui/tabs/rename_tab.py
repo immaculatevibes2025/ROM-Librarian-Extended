@@ -13,8 +13,9 @@ from tkinter import ttk
 import threading
 
 from .base_tab import BaseTab
+from ui.folder_bar import FolderBar
 from ui.helpers import ProgressDialog, ToolTip, show_info, show_warning, show_error, ask_yesno
-from ui.tree_utils import create_scrolled_treeview, sort_treeview
+from ui.tree_utils import create_scrolled_treeview, sort_treeview, set_folder_column_visible
 from ui.formatters import format_size, parse_size
 from operations import update_gamelist_xml
 from core import logger
@@ -40,12 +41,16 @@ class RenameTab(BaseTab):
         self.update_gamelist_var = tk.BooleanVar(value=True)
         self.undo_history = []
         self.rename_results = {}
+        self.files_data = []  # List of (filename, size, full_path)
 
         self.setup()
         self.add_to_notebook("Rename")
 
     def setup(self):
         """Setup the rename tab"""
+        # ROM folder selector (used by this tab only)
+        self.folder_bar = FolderBar(self.tab, self.manager, "rename", self.load_files)
+
         # === GUIDANCE TEXT ===
         guidance_frame = ttk.Frame(self.tab)
         guidance_frame.pack(fill=tk.X, pady=(0, 10))
@@ -137,7 +142,7 @@ class RenameTab(BaseTab):
         list_frame = ttk.Frame(self.tab)
         list_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
 
-        self.tree = create_scrolled_treeview(list_frame, ("original", "preview", "size"))
+        self.tree = create_scrolled_treeview(list_frame, ("original", "preview", "size", "folder"))
         self.tree.heading("original", text="Original Filename",
                          command=lambda: sort_treeview(self.tree, "original", False, parse_size))
         self.tree.heading("preview", text="Preview (after rename)",
@@ -147,6 +152,10 @@ class RenameTab(BaseTab):
         self.tree.column("original", width=400)
         self.tree.column("preview", width=400)
         self.tree.column("size", width=100)
+        self.tree.heading("folder", text="Folder",
+                         command=lambda: sort_treeview(self.tree, "folder", False, parse_size))
+        self.tree.column("folder", width=250)
+        set_folder_column_visible(self.tree, False)
 
         # Configure selection colors (blue for user selection)
         style = ttk.Style()
@@ -177,14 +186,38 @@ class RenameTab(BaseTab):
                                      command=self.undo_rename, state="disabled")
         self.undo_button.pack(side=tk.RIGHT, padx=(5, 0))
 
-        ttk.Button(button_frame, text="Refresh", command=self.manager.reload_files).pack(side=tk.RIGHT)
+        ttk.Button(button_frame, text="Refresh", command=self.reload_files).pack(side=tk.RIGHT)
+
+        # Show the folder this tab had open last time
+        if self.folder_bar.get_scan_folders():
+            self.root.after(0, self.load_files)
+
+    def load_files(self):
+        """Load the files of this tab's folder(s) and show them"""
+        self.files_data = []
+        try:
+            for folder in self.folder_bar.get_scan_folders():
+                for item in os.listdir(folder):
+                    full_path = os.path.join(folder, item)
+                    if os.path.isfile(full_path):
+                        self.files_data.append((item, os.path.getsize(full_path), full_path))
+        except Exception as e:
+            show_error(self.root, "Error", f"Failed to load files: {str(e)}")
+        self.files_data.sort(key=lambda x: (x[0].lower(), x[2].lower()))
+        self.refresh_file_list()
+        self.manager.status_var.set(f"Loaded {len(self.files_data)} files")
+
+    def reload_files(self):
+        """Reload files from disk (Refresh button)"""
+        self.load_files()
+        self.manager.status_var.set(f"Refreshed: {len(self.files_data)} files")
 
     def load_preset(self, pattern, replacement):
         """Load a preset pattern into the input fields"""
         self.pattern_var.set(pattern)
         self.replacement_var.set(replacement)
         # Auto-update preview when preset is selected
-        if self.manager.files_data:  # Only preview if files are loaded
+        if self.files_data:  # Only preview if files are loaded
             self.preview_rename()
 
     def refresh_file_list(self):
@@ -193,13 +226,77 @@ class RenameTab(BaseTab):
         for item in self.tree.get_children():
             self.tree.delete(item)
 
+        # The Folder column only matters when several folders are listed
+        set_folder_column_visible(self.tree, len(self.folder_bar.get_scan_folders()) > 1)
+
         # Add files from manager's files_data
-        for filename, size, full_path in self.manager.files_data:
+        for filename, size, full_path in self.files_data:
             self.tree.insert("", tk.END, values=(
                 filename,
                 "",  # Preview will be filled when user clicks Preview
-                format_size(size)
+                format_size(size),
+                os.path.dirname(full_path)
             ))
+
+    @staticmethod
+    def _new_name_for(filename, pattern, replacement):
+        """Apply the regex rename to one filename"""
+        new_name = re.sub(pattern, replacement, filename)
+        # Clean up any double spaces or spaces before extension
+        new_name = re.sub(r'\s+', ' ', new_name)
+        new_name = re.sub(r'\s+\.', '.', new_name)
+        return new_name.strip()
+
+    def _selected_paths(self):
+        """Full paths of the rows currently selected in the tree"""
+        return {os.path.join(self.tree.set(item, "folder"), self.tree.set(item, "original"))
+                for item in self.tree.selection()}
+
+    def _build_rename_plan(self, pattern, replacement, selected_paths=None):
+        """Work out which files get renamed and apply the collision strategy.
+
+        Files are renamed inside their own folder, so collisions are only
+        detected between files that live in the same folder.
+
+        Returns (final_rename_plan, skipped_count) where the plan is a list of
+        (old_path, new_path, old_name, new_name).
+        """
+        rename_plan = []
+        for filename, size, full_path in self.files_data:
+            if selected_paths is not None and full_path not in selected_paths:
+                continue
+            new_name = self._new_name_for(filename, pattern, replacement)
+            if new_name != filename:
+                new_path = os.path.join(os.path.dirname(full_path), new_name)
+                rename_plan.append((full_path, new_path, filename, new_name))
+
+        # Group files by target path (same folder + same new name = collision)
+        collision_groups = {}
+        for entry in rename_plan:
+            collision_groups.setdefault(os.path.normcase(entry[1]), []).append(entry)
+
+        strategy = self.collision_strategy.get()
+        final_rename_plan = []
+        skipped_count = 0
+        for group in collision_groups.values():
+            if len(group) == 1:
+                # No collision, add as-is
+                final_rename_plan.append(group[0])
+            elif strategy == "skip":
+                # Skip all files in this collision
+                skipped_count += len(group)
+            elif strategy == "keep_first":
+                # Keep only the first file, skip the rest
+                final_rename_plan.append(group[0])
+                skipped_count += len(group) - 1
+            elif strategy == "suffix":
+                # Add suffix to each file
+                for idx, (old_path, new_path, old_name, new_name) in enumerate(group):
+                    name_parts = os.path.splitext(new_name)
+                    suffixed_name = f"{name_parts[0]}_{idx + 1}{name_parts[1]}"
+                    suffixed_path = os.path.join(os.path.dirname(old_path), suffixed_name)
+                    final_rename_plan.append((old_path, suffixed_path, old_name, suffixed_name))
+        return final_rename_plan, skipped_count
 
     def preview_rename(self):
         """Preview the rename operation"""
@@ -222,40 +319,32 @@ class RenameTab(BaseTab):
             self.tree.delete(item)
 
         # First pass: calculate all new names and detect collisions
-        rename_map = {}  # new_name -> list of (original_filename, size, full_path)
-        new_names_map = {}  # original_filename -> new_name
+        # (files are renamed inside their own folder, so a collision needs the same folder)
+        rename_map = {}  # target path -> list of source paths
+        new_names_map = {}  # source path -> new_name
+        listed_paths = {os.path.normcase(full_path) for _, _, full_path in self.files_data}
 
-        for filename, size, full_path in self.manager.files_data:
-            new_name = re.sub(pattern, replacement, filename)
-            # Clean up any double spaces or spaces before extension
-            new_name = re.sub(r'\s+', ' ', new_name)
-            new_name = re.sub(r'\s+\.', '.', new_name)
-            new_name = new_name.strip()
-
-            new_names_map[filename] = new_name
+        for filename, size, full_path in self.files_data:
+            new_name = self._new_name_for(filename, pattern, replacement)
+            new_names_map[full_path] = new_name
 
             if new_name != filename:
-                if new_name not in rename_map:
-                    rename_map[new_name] = []
-                rename_map[new_name].append((filename, size, full_path))
+                target = os.path.normcase(os.path.join(os.path.dirname(full_path), new_name))
+                rename_map.setdefault(target, []).append(full_path)
 
         # Detect collisions
-        collisions = {name: files for name, files in rename_map.items() if len(files) > 1}
-        collision_count = sum(len(files) for files in collisions.values())
+        collisions = {target for target, files in rename_map.items() if len(files) > 1}
+        collision_count = sum(len(rename_map[target]) for target in collisions)
 
         # Also check for collisions with existing files that aren't being renamed
-        current_folder = self.get_current_folder()
-        existing_collisions = []
-        for new_name in rename_map.keys():
-            new_path = os.path.join(current_folder, new_name)
-            # Check if a file with this name exists and is NOT in our files being renamed
-            if os.path.exists(new_path) and new_name not in new_names_map:
-                existing_collisions.append(new_name)
+        existing_collisions = {target for target in rename_map
+                               if os.path.exists(target) and target not in listed_paths}
 
         # Second pass: display in tree with collision warnings
         changes_count = 0
-        for filename, size, full_path in self.manager.files_data:
-            new_name = new_names_map[filename]
+        for filename, size, full_path in self.files_data:
+            new_name = new_names_map[full_path]
+            target = os.path.normcase(os.path.join(os.path.dirname(full_path), new_name))
 
             if new_name != filename:
                 changes_count += 1
@@ -265,10 +354,10 @@ class RenameTab(BaseTab):
             tags = []
 
             # Check if this file is part of a collision
-            if new_name in collisions:
+            if target in collisions:
                 preview_text = f"{new_name} ⚠ COLLISION"
                 tags.append("collision")
-            elif new_name in existing_collisions:
+            elif target in existing_collisions:
                 preview_text = f"{new_name} ⚠ EXISTS"
                 tags.append("collision")
             elif new_name != filename:
@@ -278,7 +367,8 @@ class RenameTab(BaseTab):
             item_id = self.tree.insert("", tk.END, values=(
                 filename,
                 preview_text,
-                format_size(size)
+                format_size(size),
+                os.path.dirname(full_path)
             ))
 
             if tags:
@@ -333,74 +423,13 @@ class RenameTab(BaseTab):
             show_info(self.root, "Rename Selected", "No files selected")
             return
 
-        # Build a set of selected filenames
-        selected_filenames = set()
-        for item in selected:
-            values = self.tree.item(item, "values")
-            original_filename = values[0]
-            selected_filenames.add(original_filename)
+        # Build the rename plan for the selected files only
+        final_rename_plan, skipped_count = self._build_rename_plan(
+            pattern, replacement, self._selected_paths())
 
-        # First, build rename plan for selected files only
-        rename_plan = []
-        new_name_counts = {}
-        existing_files_map = {}
-
-        for filename, size, full_path in self.manager.files_data:
-            existing_files_map[filename.lower()] = filename
-
-        current_folder = self.get_current_folder()
-
-        # Only process selected files
-        for filename, size, full_path in self.manager.files_data:
-            if filename not in selected_filenames:
-                continue
-
-            new_name = re.sub(pattern, replacement, filename)
-            new_name = re.sub(r'\s+', ' ', new_name)
-            new_name = re.sub(r'\s+\.', '.', new_name)
-            new_name = new_name.strip()
-
-            if new_name != filename:
-                # Track collisions
-                new_name_lower = new_name.lower()
-                if new_name_lower not in new_name_counts:
-                    new_name_counts[new_name_lower] = 0
-                new_name_counts[new_name_lower] += 1
-
-                new_path = os.path.join(current_folder, new_name)
-                rename_plan.append((full_path, new_path, filename, new_name))
-
-        if not rename_plan:
+        if not final_rename_plan and skipped_count == 0:
             show_info(self.root, "Rename Selected", "No changes to apply for selected files")
             return
-
-        # Apply collision strategy (same as execute_rename)
-        strategy = self.collision_strategy.get()
-        final_rename_plan = []
-        skipped_count = 0
-
-        collision_groups = {}
-        for old_path, new_path, old_name, new_name in rename_plan:
-            new_name_lower = new_name.lower()
-            if new_name_lower not in collision_groups:
-                collision_groups[new_name_lower] = []
-            collision_groups[new_name_lower].append((old_path, new_path, old_name, new_name))
-
-        for new_name_lower, group in collision_groups.items():
-            if len(group) == 1:
-                final_rename_plan.append(group[0])
-            else:
-                if strategy == "skip":
-                    skipped_count += len(group)
-                elif strategy == "keep_first":
-                    final_rename_plan.append(group[0])
-                    skipped_count += len(group) - 1
-                elif strategy == "suffix":
-                    for idx, (old_path, new_path, old_name, new_name) in enumerate(group):
-                        name_parts = os.path.splitext(new_name)
-                        suffixed_name = f"{name_parts[0]}_{idx + 1}{name_parts[1]}"
-                        suffixed_path = os.path.join(current_folder, suffixed_name)
-                        final_rename_plan.append((old_path, suffixed_path, old_name, suffixed_name))
 
         # Show confirmation
         confirm_msg = f"Ready to rename {len(final_rename_plan)} selected file(s)"
@@ -445,77 +474,10 @@ class RenameTab(BaseTab):
 
         # Check if user has selected specific items
         selected = self.tree.selection()
-        selected_filenames = set()
 
-        if selected:
-            # Build set of selected filenames
-            for item in selected:
-                values = self.tree.item(item, "values")
-                original_filename = values[0]
-                selected_filenames.add(original_filename)
-
-        current_folder = self.get_current_folder()
-
-        # First, build rename plan and detect collisions
-        rename_plan = []  # List of (old_path, new_path, original_filename, new_filename)
-        new_name_counts = {}  # Track how many files want each new name
-        existing_files_map = {}  # Map of current filenames in lowercase
-
-        for filename, size, full_path in self.manager.files_data:
-            existing_files_map[filename.lower()] = filename
-
-        for filename, size, full_path in self.manager.files_data:
-            # If selection exists, only process selected files
-            if selected and filename not in selected_filenames:
-                continue
-            new_name = re.sub(pattern, replacement, filename)
-            new_name = re.sub(r'\s+', ' ', new_name)
-            new_name = re.sub(r'\s+\.', '.', new_name)
-            new_name = new_name.strip()
-
-            if new_name != filename:
-                # Track collisions
-                new_name_lower = new_name.lower()
-                if new_name_lower not in new_name_counts:
-                    new_name_counts[new_name_lower] = 0
-                new_name_counts[new_name_lower] += 1
-
-                new_path = os.path.join(current_folder, new_name)
-                rename_plan.append((full_path, new_path, filename, new_name))
-
-        # Apply collision strategy
-        strategy = self.collision_strategy.get()
-        final_rename_plan = []
-        skipped_count = 0
-
-        collision_groups = {}  # Group files by target name
-        for old_path, new_path, old_name, new_name in rename_plan:
-            new_name_lower = new_name.lower()
-            if new_name_lower not in collision_groups:
-                collision_groups[new_name_lower] = []
-            collision_groups[new_name_lower].append((old_path, new_path, old_name, new_name))
-
-        for new_name_lower, group in collision_groups.items():
-            if len(group) == 1:
-                # No collision, add as-is
-                final_rename_plan.append(group[0])
-            else:
-                # Collision detected - apply strategy
-                if strategy == "skip":
-                    # Skip all files in this collision
-                    skipped_count += len(group)
-                elif strategy == "keep_first":
-                    # Keep only the first file, skip the rest
-                    final_rename_plan.append(group[0])
-                    skipped_count += len(group) - 1
-                elif strategy == "suffix":
-                    # Add suffix to each file
-                    for idx, (old_path, new_path, old_name, new_name) in enumerate(group):
-                        # Split filename and extension
-                        name_parts = os.path.splitext(new_name)
-                        suffixed_name = f"{name_parts[0]}_{idx + 1}{name_parts[1]}"
-                        suffixed_path = os.path.join(current_folder, suffixed_name)
-                        final_rename_plan.append((old_path, suffixed_path, old_name, suffixed_name))
+        # Build rename plan and apply the collision strategy
+        final_rename_plan, skipped_count = self._build_rename_plan(
+            pattern, replacement, self._selected_paths() if selected else None)
 
         # Show confirmation with collision info
         if selected:
@@ -770,48 +732,53 @@ class RenameTab(BaseTab):
             self.undo_button.config(state="normal")
 
         # Reload files and reset preview
-        self.manager.load_files()
+        self.load_files()
         self.rename_button.config(state="disabled")
         self.rename_selected_button.config(state="disabled")
 
     def _update_gamelist_if_enabled(self, checkbox_var, undo_history, success_count):
         """
         Helper to update gamelist.xml if checkbox is enabled.
+        Each folder that had files renamed gets its own gamelist.xml updated.
         Returns number of paths updated.
         """
         if not checkbox_var.get() or success_count == 0:
             return 0
 
-        try:
-            current_folder = self.get_current_folder()
-            # Create rename map from undo history: {old_path: new_path}
-            rename_map = {old_path: new_path for new_path, old_path in undo_history}
-            return update_gamelist_xml(current_folder, rename_map)
-        except Exception:
-            # Don't fail the whole operation if gamelist update fails
-            return 0
+        # Group the renames by folder: {folder: {old_path: new_path}}
+        by_folder = {}
+        for new_path, old_path in undo_history:
+            by_folder.setdefault(os.path.dirname(old_path), {})[old_path] = new_path
+
+        updated = 0
+        for folder, rename_map in by_folder.items():
+            try:
+                updated += update_gamelist_xml(folder, rename_map)
+            except Exception:
+                # Don't fail the whole operation if gamelist update fails
+                pass
+        return updated
 
     def _restore_gamelist_backup(self):
         """
-        Helper to restore gamelist.xml from backup.
-        Returns True if backup was restored, False otherwise.
+        Helper to restore gamelist.xml from backup in every folder touched by
+        the last rename. Returns True if any backup was restored.
         """
-        current_folder = self.get_current_folder()
-        if not current_folder:
-            return False
+        folders = {os.path.dirname(original_path) for _, original_path in self.undo_history}
 
-        gamelist_path = os.path.join(current_folder, "gamelist.xml")
-        backup_path = gamelist_path + ".backup"
-
-        if not os.path.exists(backup_path):
-            return False
-
-        try:
-            shutil.copy2(backup_path, gamelist_path)
-            os.remove(backup_path)
-            return True
-        except Exception:
-            return False
+        restored = False
+        for folder in folders:
+            gamelist_path = os.path.join(folder, "gamelist.xml")
+            backup_path = gamelist_path + ".backup"
+            if not os.path.exists(backup_path):
+                continue
+            try:
+                shutil.copy2(backup_path, gamelist_path)
+                os.remove(backup_path)
+                restored = True
+            except Exception:
+                pass
+        return restored
 
     def undo_rename(self):
         """Undo the last rename operation"""
@@ -872,7 +839,7 @@ class RenameTab(BaseTab):
         self.undo_button.config(state="disabled")
 
         # Reload files
-        self.manager.load_files()
+        self.load_files()
 
     def rename_select_all(self):
         """Select all items in rename tree"""
