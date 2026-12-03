@@ -140,6 +140,8 @@ A cross-platform desktop application for managing, organizing, and maintaining r
 3. **Run** `ROM Librarian.exe` from the extracted folder
 4. **Optional - converter tools:** download `ROM-Librarian-Extended-vX.X.X-Tools.zip` from the same release and extract it into the same folder, so a `tools` folder sits next to `ROM Librarian.exe`. Without it, every Conversion sub-tab except CHD asks you to download or locate its tool
 
+**All-in-one option:** `ROM-Librarian-Extended-vX.X.X-Complete-with-Vibe-Patcher.zip` has the app, the converter tools and [Vibe Patcher](https://github.com/immaculatevibes2025/vibe-patcher) (a ROM hack and translation patcher) together in one download. Vibe Patcher is in its own `Vibe Patcher` folder inside.
+
 No Python installation required! The application is fully portable.
 
 ### Linux
